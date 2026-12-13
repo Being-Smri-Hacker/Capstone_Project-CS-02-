@@ -49,7 +49,7 @@ def guess_name(text, fallback):
     (CVs normally start with the name). Falls back to the file name.
     """
     for line in text.splitlines()[:6]:
-        line = line.strip()
+        line = line.strip().lstrip("#*>- ").rstrip("*").strip()   # drop Markdown marks: "# Lata Menon", "**Name**"
         if line.lower().startswith("name"):
             line = re.sub(r"(?i)^name\s*[:\-]\s*", "", line)
         if 2 <= len(line.split()) <= 4 and re.fullmatch(r"[A-Za-z .'-]+", line):
