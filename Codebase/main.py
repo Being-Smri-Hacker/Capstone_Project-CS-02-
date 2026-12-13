@@ -187,7 +187,9 @@ def main(argv=None):
     print("Parsing job description (LLM #1) ...", flush=True)
     requirements = chains.parse_jd(jd_text)
     extra = [s.strip() for s in args.must_have.split(",") if s.strip()]
-    requirements["must_have_skills"] = list(dict.fromkeys((requirements.get("must_have_skills") or []) + extra))
+    # tidy the LLM's lists (drop "5+ years ...", "Strong Python skills" -> "Python", split "X and Y")
+    requirements["must_have_skills"] = scoring.clean_requirements((requirements.get("must_have_skills") or []) + extra)
+    requirements["nice_to_have_skills"] = scoring.clean_requirements(requirements.get("nice_to_have_skills"))
     print(f"  title: {requirements.get('job_title')}")
     print(f"  must-have: {requirements.get('must_have_skills')}")
     print(f"  nice-to-have: {requirements.get('nice_to_have_skills')}")

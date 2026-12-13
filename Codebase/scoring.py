@@ -117,6 +117,36 @@ def _alternatives(req):
     return [req] + [p.strip() for p in parts if p.strip() and p.strip() != str(req).strip()]
 
 
+# Filler words the LLM sometimes wraps around a skill ("Strong Python skills" -> "Python")
+_LEAD = re.compile(r"(?i)^(?:strong|solid|good|excellent|deep|hands-on|proven|working|practical|"
+                   r"(?:professional\s+)?experience\s+(?:in|with)|knowledge\s+of|proficiency\s+(?:in|with)|"
+                   r"familiarity\s+with|expertise\s+in|understanding\s+of)\s+")
+_TRAIL = re.compile(r"(?i)\s+(?:skills?|experience|knowledge|expertise|proficiency)$")
+
+
+def clean_requirements(items):
+    """
+    Normalise the LLM's skill list so it can be matched against CVs:
+      * drop years-of-experience statements (handled separately by min_years_experience),
+      * strip filler words: "Strong Python skills" -> "Python",
+      * split "X and Y" into two requirements (both are needed),
+      * keep "X or Y" together (either one satisfies it - see _alternatives).
+    """
+    out = []
+    for item in items or []:
+        s = str(item).strip()
+        if not s or re.search(r"(?i)\d+\s*\+?\s*(?:years?|yrs)", s):
+            continue
+        parts = [s] if re.search(r"(?i)\bor\b", s) else re.split(r"(?i)\s+and\s+", s)
+        for part in parts:
+            prev = None
+            while prev != part:                          # strip repeatedly: "strong hands-on X skills"
+                prev, part = part, _TRAIL.sub("", _LEAD.sub("", part.strip())).strip()
+            if part and part.lower() not in {o.lower() for o in out}:
+                out.append(part)
+    return out
+
+
 def _variants(canon):
     """All spellings that mean the same canonical skill (used to search the raw CV text)."""
     return [canon] + config.SKILL_ALIASES.get(canon, [])

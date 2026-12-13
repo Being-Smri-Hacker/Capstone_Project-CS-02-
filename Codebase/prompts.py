@@ -28,7 +28,12 @@ JSON schema:
   "responsibilities": [string],
   "keywords": [string]                 // other important domain terms
 }}
-Keep each skill short (1-4 words), e.g. "Python", "Kubernetes", "REST APIs". If the job accepts alternatives ("X or Y"), keep them together as ONE item, e.g. "Django or FastAPI", "Redis or Kafka". Never split alternatives into separate skills.
+Rules for the skill lists:
+- Each item is a skill, tool or technology name only (1-4 words), e.g. "Python", "Kubernetes", "REST APIs".
+- No adjectives or filler: "Strong Python skills" -> "Python"; "Experience in fintech" -> "Fintech".
+- "X and Y" are two separate items: "PostgreSQL and SQL query optimisation" -> "PostgreSQL", "SQL query optimisation".
+- "X or Y" (alternatives) stays ONE item: "Django or FastAPI", "Redis or Kafka".
+- Years of experience go ONLY in min_years_experience, never in a skill list.
 
 Job description:
 <<<
