@@ -47,7 +47,7 @@ def check_models(host, *models):
 def _json_chain(model, host, system, user):
     """Build: ChatPromptTemplate(system, user) | ChatOllama(JSON mode) | JsonOutputParser."""
     template = ChatPromptTemplate.from_messages([("system", system), ("human", user)])
-    llm = ChatOllama(model=model, base_url=host, temperature=config.TEMPERATURE, format="json",
+    llm = ChatOllama(model=model, base_url=host, temperature=config.TEMPERATURE, format="json", num_ctx=config.NUM_CTX,
                      client_kwargs={"timeout": config.LLM_TIMEOUT_SEC})
     return template | llm | JsonOutputParser()
 

@@ -23,7 +23,12 @@ DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 LLM_TIMEOUT_SEC = 600
 TEMPERATURE = 0.0              # deterministic output: the same CV should get the same score
 
-MAX_DOC_CHARS = 8000           # text sent to the LLM is capped to fit a small model's context window
+# Context window. Ollama's default window per call is small (a few thousand tokens, depending on
+# the version) and it silently drops the oldest text when a prompt is longer. We set it explicitly.
+NUM_CTX = 8192                 # tokens the model can read per call (~4 characters per token)
+# Each document is capped so the largest prompt (judge: instructions + requirements + profile + CV)
+# stays well inside NUM_CTX: 8000 characters ~ 2000 tokens, enough for a normal 1-2 page CV.
+MAX_DOC_CHARS = 8000
 
 # ---------------------------------------------------------------------------
 # Skill matching
