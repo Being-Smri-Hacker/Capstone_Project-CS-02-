@@ -188,8 +188,10 @@ def main(argv=None):
     requirements = chains.parse_jd(jd_text)
     extra = [s.strip() for s in args.must_have.split(",") if s.strip()]
     # tidy the LLM's lists (drop "5+ years ...", "Strong Python skills" -> "Python", split "X and Y")
-    requirements["must_have_skills"] = scoring.clean_requirements((requirements.get("must_have_skills") or []) + extra)
-    requirements["nice_to_have_skills"] = scoring.clean_requirements(requirements.get("nice_to_have_skills"))
+    # and re-join alternatives the model split apart ("Django", "FastAPI" -> "Django or FastAPI")
+    for key in ("must_have_skills", "nice_to_have_skills"):
+        items = scoring.clean_requirements((requirements.get(key) or []) + (extra if key == "must_have_skills" else []))
+        requirements[key] = scoring.merge_alternatives(items, jd_text)
     print(f"  title: {requirements.get('job_title')}")
     print(f"  must-have: {requirements.get('must_have_skills')}")
     print(f"  nice-to-have: {requirements.get('nice_to_have_skills')}")

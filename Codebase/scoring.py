@@ -147,6 +147,26 @@ def clean_requirements(items):
     return out
 
 
+def merge_alternatives(items, jd_text):
+    """
+    Re-join skills the LLM split apart although the job description offers them as alternatives.
+    For every JD line containing the word "or", all listed skills that appear in that line become
+    ONE requirement: line "- Django or FastAPI" + items ["Django", "FastAPI"] -> ["Django or FastAPI"].
+    Deterministic safety net: small models do not always follow the prompt's "keep X or Y together".
+    """
+    items = list(items or [])
+    for line in str(jd_text).splitlines():
+        if not re.search(r"(?i)\bor\b", line):
+            continue
+        low = line.lower()
+        group = [s for s in items if re.sub(r"\s*\(.*?\)", "", s).strip().lower() in low]
+        if len(group) >= 2 and not any(re.search(r"(?i)\bor\b", s) for s in group):
+            first = items.index(group[0])
+            items = [s for s in items if s not in group]
+            items.insert(first, " or ".join(group))
+    return items
+
+
 def _variants(canon):
     """All spellings that mean the same canonical skill (used to search the raw CV text)."""
     return [canon] + config.SKILL_ALIASES.get(canon, [])
