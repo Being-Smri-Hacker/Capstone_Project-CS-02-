@@ -1,0 +1,44 @@
+CV Sorting using LLMs (Capstone_Project-CS[02]) - execution syntax
+==================================================================
+
+1. One-time setup
+-----------------
+# Python 3.10-3.12 and Ollama (https://ollama.com) installed and running.
+ollama pull llama3.2:3b          # LLM #1 - extraction
+ollama pull gemma3:4b            # LLM #2 - judge
+ollama pull nomic-embed-text     # embedding model
+
+pip install requests pdfplumber python-docx langchain-core langchain-ollama
+
+2. Run (from inside the Codebase folder)
+----------------------------------------
+python main.py --cvs CV_FOLDER --jd JOB_DESCRIPTION_FILE
+               [--output-dir DIR] [--top N] [--must-have "skill1,skill2"] [--min-years N]
+               [--interactive] [--evaluate LABELS_CSV]
+               [--extract-model NAME] [--judge-model NAME] [--embed-model NAME|none]
+               [--no-judge] [--ollama-host URL]
+
+# a) Rank all CVs in a folder against a job description (PDF, DOCX or TXT files)
+python main.py --cvs ./cvs --jd ./job_description.txt
+
+# b) Rank, then refine criteria interactively and re-rank instantly
+python main.py --cvs ./cvs --jd ./job_description.pdf --interactive
+#    commands: /show N  /addmust SKILL  /removemust SKILL  /require SKILL  /unrequire SKILL
+#              /minyears N  /weights must_have=0.4 llm_judge=0.3  /export  /help  /exit
+#    /export also refreshes ranking_dashboard.html - reload it in the browser to see the new order
+
+# c) Rank and evaluate against human relevance grades
+#    labels.csv columns: file,relevance   (relevance 0-3, 0 = unsuitable, 3 = excellent)
+python main.py --cvs ./cvs --jd ./job_description.txt --evaluate ./labels.csv
+
+# d) Faster / low-resource run: no LLM judge, character-trigram matching instead of embeddings
+python main.py --cvs ./cvs --jd ./job_description.txt --no-judge --embed-model none
+
+Outputs (in --output-dir, default current folder):
+  ranked_cvs.csv      ranked list with score breakdown
+  ranking_report.md   requirements, ranking table and per-candidate explanations
+  ranking_dashboard.html  open in any browser: sortable/filterable ranking with score bars and
+                      expandable evidence per candidate (refreshed by /export)
+  evaluation.csv      NDCG@k / Precision@k / Spearman per method (only with --evaluate)
+
+No API key is needed - all models run locally through Ollama.
