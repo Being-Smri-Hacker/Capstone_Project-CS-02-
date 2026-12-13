@@ -5,8 +5,10 @@ Prompt-engineering techniques used:
   * a role + strict rules in the system message,
   * an explicit JSON schema so the output can be parsed by code,
   * "use only the text given / never invent" to reduce hallucination,
-  * for the judge: a scoring rubric, so scores mean the same thing for every candidate, and both
-    the structured profile (from LLM #1) and the full text, so every score can cite evidence.
+  * for the judge: an anchored rubric (what each score band means, for every requirement and for the
+    overall fit), explicit rules for edge cases (alternatives, listed-only skills, experience), a fixed
+    reasoning order (requirements first, then overall), evidence as direct quotes, and both the
+    structured profile (from LLM #1) and the full text, so every score can be traced to the resume.
 Note: literal braces in a LangChain template are written as {{ }}; single braces are variables.
 """
 
@@ -67,31 +69,55 @@ Resume:
 # ---------------------------------------------------------------------------
 # LLM #2 - judge
 # ---------------------------------------------------------------------------
-JUDGE_SYSTEM = ("You are a fair, strict hiring panel member. You score an anonymised candidate "
-                "against job requirements using only evidence in the resume. Ignore personal "
-                "attributes. Return ONLY a JSON object.")
+JUDGE_SYSTEM = ("You are a senior technical recruiter on a hiring panel. You assess ONE anonymised candidate "
+                "against ONE job, strictly and consistently, using only evidence written in the resume. "
+                "You never guess, never reward what is not shown, and ignore personal attributes, company "
+                "names and college prestige. You return ONLY a JSON object.")
 
-JUDGE_USER = """Score the candidate for this job.
+JUDGE_USER = """Assess how well this candidate fits the job.
 
-Rubric for every score (0-10): 0-2 no evidence, 3-4 weak/indirect, 5-6 partial, 7-8 good, 9-10 strong and recent.
-
-JOB REQUIREMENTS:
+JOB REQUIREMENTS (parsed from the job description):
 {requirements}
 
-CANDIDATE PROFILE (structured data extracted from the resume by LLM #1):
+CANDIDATE PROFILE (structured summary extracted from the resume - may be incomplete):
 {profile}
 
-CANDIDATE RESUME (anonymised full text, use it to verify the profile and find evidence):
+CANDIDATE RESUME (anonymised full text - the source of truth for evidence):
 <<<
 {cv_text}
 >>>
 
-JSON schema:
+HOW TO ASSESS - follow these steps in order:
+1. For EACH must-have skill, then the minimum-experience requirement, find the strongest evidence in
+   the RESUME TEXT and give a score using this rubric:
+     0-2  no evidence at all
+     3-4  weak or indirect: only listed in a skills section, mentioned in passing, "basic exposure",
+          "learning", or only implied by related work
+     5-6  partial: used in a job but briefly, long ago, in a small part of the work, or one part of a
+          compound requirement only (e.g. S3 but not EC2/Lambda)
+     7-8  good: used in real work in a recent role with concrete details
+     9-10 strong: central to recent roles over several years, with ownership, scale or measurable results
+   Rules:
+   - "X or Y" requirements are fully met by either X or Y.
+   - A skill only in a "Skills:" list, with no work evidence, scores at most 4.
+   - For experience: compare total professional years with the minimum; below the minimum scores at
+     most 5, far below at most 3.
+   - "evidence" must be a short QUOTE copied from the resume text, or "no evidence" if there is none.
+     Never quote the job description.
+2. Then judge the overall fit (0-10), consistent with step 1 and the job's responsibilities and seniority:
+     9-10 meets every must-have with good or strong evidence, right seniority
+     7-8  meets nearly all must-haves; small gaps that could be learned quickly
+     5-6  meets about half; important gaps or below the experience level
+     3-4  few must-haves; a different specialisation
+     0-2  unrelated profile
+   A candidate missing several must-haves cannot score above 6, however strong elsewhere.
+3. List up to 3 strengths and up to 3 gaps, each tied to a requirement.
+
+Return ONLY this JSON:
 {{
   "requirement_scores": [{{"requirement": string, "score": number, "evidence": string}}],
-  "overall_fit": number,          // 0-10 overall suitability
-  "strengths": [string],          // max 3
-  "gaps": [string],               // max 3
-  "explanation": string           // 2-3 sentences justifying overall_fit
-}}
-Score each must-have skill and the experience requirement as separate items."""
+  "overall_fit": number,
+  "strengths": [string],
+  "gaps": [string],
+  "explanation": string            // 2-3 sentences: why this overall_fit, naming the decisive evidence
+}}"""
