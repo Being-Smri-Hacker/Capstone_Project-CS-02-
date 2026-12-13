@@ -47,6 +47,8 @@ def parse_args(argv=None):
     p.add_argument("--embed-model", default=config.DEFAULT_EMBED_MODEL,
                    help="Ollama embedding model ('none' = character-trigram fallback)")
     p.add_argument("--no-judge", action="store_true", help="skip LLM #2 (faster, deterministic scores only)")
+    p.add_argument("--no-cache", action="store_true",
+                   help="do not reuse LLM results saved by earlier runs (llm_cache.json in --output-dir)")
     p.add_argument("--ollama-host", default=None, help="Ollama URL (default: env OLLAMA_HOST or localhost)")
     return p.parse_args(argv)
 
@@ -161,6 +163,7 @@ def export(state):
                          os.path.join(state["out"], "ranking_report.md"))
     report.save_html(state["ranked"], state["requirements"], state["weights"], state["models"],
                      os.path.join(state["out"], "ranking_dashboard.html"))
+    report.save_json(state["ranked"], state["requirements"], os.path.join(state["out"], "candidates.json"))
 
 
 def main(argv=None):
@@ -179,7 +182,9 @@ def main(argv=None):
     except ModelError as exc:
         sys.exit(str(exc))
 
-    chains = Chains(args.extract_model, args.judge_model, host)
+    os.makedirs(args.output_dir, exist_ok=True)
+    cache = None if args.no_cache else os.path.join(args.output_dir, "llm_cache.json")
+    chains = Chains(args.extract_model, args.judge_model, host, cache_path=cache)
     embedder = scoring.Embedder(embed_model, host)
 
     print(f"Job description: {args.jd}")

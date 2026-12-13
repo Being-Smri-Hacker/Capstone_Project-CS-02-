@@ -159,3 +159,14 @@ def save_html(ranked, requirements, weights, models, path):
 <p class="meta">Click a column header to sort. Re-rank with the refine&gt; commands in the terminal, then /export to refresh this page.</p>
 <script>{_JS}</script></body></html>""")
     print(f"Saved {path}")
+
+
+def save_json(ranked, requirements, path):
+    """Write the full per-candidate data (components, extracted profile, judge output) for analysis."""
+    import json
+    keep = ("rank", "name", "file", "score", "components", "years", "missing_must", "meets_requirements",
+            "filtered", "profile", "judge", "must_matches", "nice_matches")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"requirements": requirements, "candidates": [{k: c.get(k) for k in keep} for c in ranked]},
+                  fh, indent=1, default=str)
+    print(f"Saved {path}")

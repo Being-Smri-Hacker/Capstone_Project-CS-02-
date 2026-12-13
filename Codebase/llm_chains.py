@@ -9,6 +9,7 @@ Concepts:
     reply into a Python dict.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -70,8 +71,22 @@ def _json_chain(model, host, system, user, temperature=None, schema=None):
 class Chains:
     """Holds the three LLM chains used by the pipeline (two use LLM #1, one uses LLM #2)."""
 
-    def __init__(self, extract_model, judge_model, host):
-        """Create the JD-parsing, CV-parsing (LLM #1) and judging (LLM #2) chains."""
+    def __init__(self, extract_model, judge_model, host, cache_path=None):
+        """
+        Create the JD-parsing, CV-parsing (LLM #1) and judging (LLM #2) chains.
+        cache_path: optional JSON file that stores successful LLM results, keyed by a hash of
+        (model, prompt, input). Re-running on the same files then needs no LLM calls, and any
+        change to a model, prompt or document automatically misses the cache.
+        """
+        self.models = {"extract": extract_model, "judge": judge_model}
+        self.cache_path = cache_path
+        self.cache = {}
+        if cache_path and os.path.isfile(cache_path):
+            try:
+                with open(cache_path, encoding="utf-8") as fh:
+                    self.cache = json.load(fh)
+            except (OSError, ValueError):
+                self.cache = {}
         self.jd_chain = _json_chain(extract_model, host, prompts.JD_SYSTEM, prompts.JD_USER)
         self.cv_chain = _json_chain(extract_model, host, prompts.CV_SYSTEM, prompts.CV_USER)
         self.judge_chain = _json_chain(judge_model, host, prompts.JUDGE_SYSTEM, prompts.JUDGE_USER,
@@ -79,6 +94,30 @@ class Chains:
         # Retry chain: at temperature 0 a retry would repeat the same reply, so allow a little variation
         self.judge_retry_chain = _json_chain(judge_model, host, prompts.JUDGE_SYSTEM, prompts.JUDGE_USER,
                                              temperature=config.RETRY_TEMPERATURE, schema=prompts.JUDGE_SCHEMA)
+
+    def _key(self, kind, inputs):
+        """Cache key: hash of the task, its model, its prompt text and its inputs."""
+        prompt = {"jd": prompts.JD_USER, "cv": prompts.CV_USER, "judge": prompts.JUDGE_USER}[kind]
+        model = self.models["judge" if kind == "judge" else "extract"]
+        raw = json.dumps([kind, model, prompt, inputs], sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def _cached(self, kind, inputs, compute):
+        """Return the cached result for (kind, inputs), or compute it and store it if it is usable."""
+        key = self._key(kind, inputs)
+        if key in self.cache:
+            return self.cache[key]
+        out = compute()
+        usable = out.get("overall_fit") is not None if kind == "judge" else bool(out.get("skills") or
+                                                                              out.get("must_have_skills"))
+        if self.cache_path and usable:
+            self.cache[key] = out
+            try:
+                with open(self.cache_path, "w", encoding="utf-8") as fh:
+                    json.dump(self.cache, fh)
+            except OSError:
+                pass
+        return out
 
     @staticmethod
     def _safe_invoke(chain, inputs, fallback):
@@ -92,12 +131,14 @@ class Chains:
 
     def parse_jd(self, text):
         """LLM #1: job description text -> requirements dict."""
-        return self._safe_invoke(self.jd_chain, {"text": text[:config.MAX_DOC_CHARS]},
-                                 {"must_have_skills": [], "nice_to_have_skills": []})
+        inputs = {"text": text[:config.MAX_DOC_CHARS]}
+        return self._cached("jd", inputs, lambda: self._safe_invoke(
+            self.jd_chain, inputs, {"must_have_skills": [], "nice_to_have_skills": []}))
 
     def parse_cv(self, text):
         """LLM #1: anonymised CV text -> profile dict."""
-        return self._safe_invoke(self.cv_chain, {"text": text[:config.MAX_DOC_CHARS]}, {"skills": []})
+        inputs = {"text": text[:config.MAX_DOC_CHARS]}
+        return self._cached("cv", inputs, lambda: self._safe_invoke(self.cv_chain, inputs, {"skills": []}))
 
     def judge(self, requirements, profile, cv_text):
         """
@@ -111,6 +152,10 @@ class Chains:
         inputs = {"requirements": json.dumps(req_view, indent=1),
                   "profile": json.dumps(profile, indent=1),
                   "cv_text": cv_text[:config.MAX_DOC_CHARS]}
+        return self._cached("judge", inputs, lambda: self._judge_uncached(inputs))
+
+    def _judge_uncached(self, inputs):
+        """Call LLM #2, with one retry and a derived overall_fit as the last resort."""
         fallback = {"overall_fit": None, "explanation": "judge unavailable"}
         out = self._safe_invoke(self.judge_chain, inputs, fallback)
         if _fit(out) is None:

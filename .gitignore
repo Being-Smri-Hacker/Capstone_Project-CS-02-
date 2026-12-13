@@ -20,3 +20,7 @@ real_tests/
 # Editor / Mac
 .vscode/
 .DS_Store
+
+# LLM result cache and analysis export (re-created by runs)
+llm_cache.json
+candidates.json
