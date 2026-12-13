@@ -22,6 +22,7 @@ DEFAULT_EMBED_MODEL = "nomic-embed-text"
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 LLM_TIMEOUT_SEC = 600
 TEMPERATURE = 0.0              # deterministic output: the same CV should get the same score
+RETRY_TEMPERATURE = 0.3        # used only to retry a judge reply that came back incomplete
 
 # Context window. Ollama's default window per call is small (a few thousand tokens, depending on
 # the version) and it silently drops the oldest text when a prompt is longer. We set it explicitly.

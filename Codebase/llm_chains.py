@@ -11,6 +11,7 @@ Concepts:
 
 import json
 import os
+import re
 
 import requests
 from langchain_core.output_parsers import JsonOutputParser
@@ -19,6 +20,15 @@ from langchain_ollama import ChatOllama
 
 import config
 import prompts
+
+
+def _fit(judge):
+    """The judge's overall_fit as a number in 0-10, or None ('8', 8, '8/10' -> 8.0)."""
+    value = (judge or {}).get("overall_fit")
+    if isinstance(value, (int, float)):
+        return float(value) if 0 <= value <= 10 else None
+    m = re.search(r"\d+(?:\.\d+)?", str(value or ""))
+    return float(m.group()) if m and 0 <= float(m.group()) <= 10 else None
 
 
 class ModelError(RuntimeError):
@@ -44,10 +54,11 @@ def check_models(host, *models):
         raise ModelError("Model(s) not installed. Run:\n" + "\n".join(f"  ollama pull {m}" for m in missing))
 
 
-def _json_chain(model, host, system, user):
+def _json_chain(model, host, system, user, temperature=None):
     """Build: ChatPromptTemplate(system, user) | ChatOllama(JSON mode) | JsonOutputParser."""
     template = ChatPromptTemplate.from_messages([("system", system), ("human", user)])
-    llm = ChatOllama(model=model, base_url=host, temperature=config.TEMPERATURE, format="json", num_ctx=config.NUM_CTX,
+    temp = config.TEMPERATURE if temperature is None else temperature
+    llm = ChatOllama(model=model, base_url=host, temperature=temp, format="json", num_ctx=config.NUM_CTX,
                      client_kwargs={"timeout": config.LLM_TIMEOUT_SEC})
     return template | llm | JsonOutputParser()
 
@@ -60,6 +71,9 @@ class Chains:
         self.jd_chain = _json_chain(extract_model, host, prompts.JD_SYSTEM, prompts.JD_USER)
         self.cv_chain = _json_chain(extract_model, host, prompts.CV_SYSTEM, prompts.CV_USER)
         self.judge_chain = _json_chain(judge_model, host, prompts.JUDGE_SYSTEM, prompts.JUDGE_USER)
+        # Retry chain: at temperature 0 a retry would repeat the same reply, so allow a little variation
+        self.judge_retry_chain = _json_chain(judge_model, host, prompts.JUDGE_SYSTEM, prompts.JUDGE_USER,
+                                             temperature=config.RETRY_TEMPERATURE)
 
     @staticmethod
     def _safe_invoke(chain, inputs, fallback):
@@ -89,8 +103,25 @@ class Chains:
         req_view = {k: requirements.get(k) for k in
                     ("job_title", "must_have_skills", "nice_to_have_skills", "min_years_experience",
                      "education", "responsibilities")}
-        return self._safe_invoke(self.judge_chain,
-                                 {"requirements": json.dumps(req_view, indent=1),
-                                  "profile": json.dumps(profile, indent=1),
-                                  "cv_text": cv_text[:config.MAX_DOC_CHARS]},
-                                 {"overall_fit": None, "explanation": "judge unavailable"})
+        inputs = {"requirements": json.dumps(req_view, indent=1),
+                  "profile": json.dumps(profile, indent=1),
+                  "cv_text": cv_text[:config.MAX_DOC_CHARS]}
+        fallback = {"overall_fit": None, "explanation": "judge unavailable"}
+        out = self._safe_invoke(self.judge_chain, inputs, fallback)
+        if _fit(out) is None:
+            # Small models sometimes stop early or skip a field: retry once
+            print(f"  [warning] judge reply had no overall_fit (keys: {sorted(out)}); retrying once")
+            out = self._safe_invoke(self.judge_retry_chain, inputs, fallback)
+        if _fit(out) is None:
+            # Last resort: derive it from the judge's own per-requirement scores (marked as derived)
+            scores = [_fit({"overall_fit": r.get("score")}) for r in out.get("requirement_scores") or []
+                      if isinstance(r, dict)]
+            scores = [x for x in scores if x is not None]
+            if scores:
+                out["overall_fit"] = round(sum(scores) / len(scores), 1)
+                out["explanation"] = ("(overall fit derived from the per-requirement scores) "
+                                      + str(out.get("explanation") or ""))
+                print(f"  [warning] overall_fit derived from {len(scores)} requirement scores")
+            else:
+                print("  [warning] judge gave no usable scores; LLM component skipped for this CV")
+        return out
