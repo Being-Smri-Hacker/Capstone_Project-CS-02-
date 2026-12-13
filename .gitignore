@@ -1,0 +1,22 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Outputs produced by runs
+ranked_cvs.csv
+ranking_report.md
+ranking_dashboard.html
+evaluation.csv
+
+# CV data and test sets - keep personal data out of git
+cv_data/
+real_tests/
+*.pdf
+*.docx
+!Report/*.pdf
+
+# Editor / Mac
+.vscode/
+.DS_Store
