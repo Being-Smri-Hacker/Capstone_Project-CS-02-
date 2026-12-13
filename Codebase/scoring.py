@@ -147,6 +147,24 @@ def clean_requirements(items):
     return out
 
 
+def ground_requirements(items, jd_text):
+    """
+    Grounding check against hallucination: keep only skills that actually appear in the job description.
+    A skill is kept if at least half of its significant words occur in the JD text ("DBT framework":
+    "dbt" found -> kept; "SQL query optimisation" in a JD that only says "SQL" -> dropped).
+    Small models sometimes copy prompt examples into the output; this removes them.
+    """
+    text = _norm(jd_text)
+    stop = {"and", "or", "the", "with", "for", "experience", "skills", "knowledge", "strong", "good"}
+    kept = []
+    for item in items or []:
+        words = [w for w in re.findall(r"[a-z0-9+#./-]+", str(item).lower()) if w not in stop]
+        found = sum(bool(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", text)) for w in words)
+        if words and found >= len(words) / 2:          # at least half of the skill's words are in the JD
+            kept.append(item)
+    return kept
+
+
 def merge_alternatives(items, jd_text):
     """
     Re-join skills the LLM split apart although the job description offers them as alternatives.

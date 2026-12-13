@@ -196,6 +196,10 @@ def main(argv=None):
     # and re-join alternatives the model split apart ("Django", "FastAPI" -> "Django or FastAPI")
     for key in ("must_have_skills", "nice_to_have_skills"):
         items = scoring.clean_requirements((requirements.get(key) or []) + (extra if key == "must_have_skills" else []))
+        if key == "nice_to_have_skills" or not extra:
+            items = scoring.ground_requirements(items, jd_text)     # drop skills not in the JD text
+        else:   # user-added --must-have skills are kept even if the JD does not mention them
+            items = scoring.ground_requirements(items, jd_text) + [s for s in extra if s not in items]
         requirements[key] = scoring.merge_alternatives(items, jd_text)
     print(f"  title: {requirements.get('job_title')}")
     print(f"  must-have: {requirements.get('must_have_skills')}")

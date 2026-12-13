@@ -30,12 +30,15 @@ JSON schema:
   "responsibilities": [string],
   "keywords": [string]                 // other important domain terms
 }}
-Rules for the skill lists:
-- Each item is a skill, tool or technology name only (1-4 words), e.g. "Python", "Kubernetes", "REST APIs".
-- No adjectives or filler: "Strong Python skills" -> "Python"; "Experience in fintech" -> "Fintech".
-- "X and Y" are two separate items: "PostgreSQL and SQL query optimisation" -> "PostgreSQL", "SQL query optimisation".
-- "X or Y" (alternatives) stays ONE item: "Django or FastAPI", "Redis or Kafka".
+Rules for the skill lists (A, B, C stand for any skill; they are not real skills):
+- Use ONLY skills written in THIS job description. Never add skills from these rules or from elsewhere.
+- Each item is a skill, tool, technology or competency name only (1-4 words).
+- No adjectives or filler: "Strong A skills" -> "A"; "Experience in A" -> "A".
+- "A and B" are two separate items: "A", "B".
+- "A or B" (alternatives) stays ONE item: "A or B".
 - Years of experience go ONLY in min_years_experience, never in a skill list.
+- For non-technical roles, list the concrete competencies asked for (e.g. a named method, tool or
+  responsibility area), not generic words such as a degree subject or "IT".
 
 Job description:
 <<<
