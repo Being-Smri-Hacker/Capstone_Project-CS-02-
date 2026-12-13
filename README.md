@@ -12,6 +12,9 @@ through Ollama and LangChain.
 
 See `Codebase/execution.txt` for setup and commands.
 
+`tools/make_real_testset.py` builds a real, human-labelled test set from the Hugging Face dataset
+`cnamuangtoun/resume-job-description-fit`. It is a helper, NOT part of the course submission.
+
 ```
 Capstone_Project-CS[02]/
   Codebase/   main.py and modules, execution.txt

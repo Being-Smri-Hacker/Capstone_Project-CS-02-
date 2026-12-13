@@ -150,21 +150,61 @@ def clean_requirements(items):
 def merge_alternatives(items, jd_text):
     """
     Re-join skills the LLM split apart although the job description offers them as alternatives.
-    For every JD line containing the word "or", all listed skills that appear in that line become
-    ONE requirement: line "- Django or FastAPI" + items ["Django", "FastAPI"] -> ["Django or FastAPI"].
+    Works on free text: for every "or" in the JD, the skill written right before it and the skill
+    written right after it become ONE requirement ("Django or FastAPI"). Only neighbours are joined,
+    so in "We need Python and Docker; Redis or Kafka is a plus" just Redis and Kafka are merged.
     Deterministic safety net: small models do not always follow the prompt's "keep X or Y together".
     """
     items = list(items or [])
-    for line in str(jd_text).splitlines():
-        if not re.search(r"(?i)\bor\b", line):
-            continue
+    if any(re.search(r"(?i)\bor\b", s) for s in items):
+        done = [s for s in items if re.search(r"(?i)\bor\b", s)]     # already joined by the LLM
+    else:
+        done = []
+    parent = {s: s for s in items}
+
+    def root(s):
+        """Union-find: the group an item currently belongs to."""
+        while parent[s] != s:
+            s = parent[s]
+        return s
+
+    for line in re.split(r"[\n.;]", str(jd_text)):
         low = line.lower()
-        group = [s for s in items if re.sub(r"\s*\(.*?\)", "", s).strip().lower() in low]
-        if len(group) >= 2 and not any(re.search(r"(?i)\bor\b", s) for s in group):
-            first = items.index(group[0])
-            items = [s for s in items if s not in group]
-            items.insert(first, " or ".join(group))
-    return items
+        spans = []                                   # (start, end, item) of each skill found in this line
+        for s in items:
+            if s in done:
+                continue
+            m = re.search(r"(?<![a-z0-9])" + re.escape(re.sub(r"\s*\(.*?\)", "", s).strip().lower())
+                          + r"(?![a-z0-9])", low)
+            if m:
+                spans.append((m.start(), m.end(), s))
+        for om in re.finditer(r"\bor\b", low):
+            # nearest skill ending before "or" and nearest starting after it, with only spaces/brackets between
+            left = [x for x in spans if x[1] <= om.start() and not low[x[1]:om.start()].strip(" ()")]
+            right = [x for x in spans if x[0] >= om.end() and not low[om.end():x[0]].strip(" ()")]
+            if left and right:
+                cur = max(left)
+                a, b = root(cur[2]), root(min(right)[2])
+                if a != b:
+                    parent[b] = a
+                # a comma list before "or" belongs to the same choice: "Snowflake, BigQuery or Redshift"
+                while True:
+                    prev = [x for x in spans if x[1] <= cur[0] and low[x[1]:cur[0]].strip() == ","]
+                    if not prev:
+                        break
+                    cur = max(prev)
+                    if root(cur[2]) != root(a):
+                        parent[root(cur[2])] = root(a)
+    groups = {}
+    for s in items:
+        groups.setdefault(root(s), []).append(s)
+    out, seen = [], set()
+    for s in items:                                  # keep the original order
+        r = root(s)
+        if r not in seen:
+            seen.add(r)
+            out.append(" or ".join(groups[r]))
+    return out
 
 
 def _variants(canon):
