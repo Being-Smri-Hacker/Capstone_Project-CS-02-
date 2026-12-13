@@ -54,11 +54,15 @@ def check_models(host, *models):
         raise ModelError("Model(s) not installed. Run:\n" + "\n".join(f"  ollama pull {m}" for m in missing))
 
 
-def _json_chain(model, host, system, user, temperature=None):
-    """Build: ChatPromptTemplate(system, user) | ChatOllama(JSON mode) | JsonOutputParser."""
+def _json_chain(model, host, system, user, temperature=None, schema=None):
+    """
+    Build: ChatPromptTemplate(system, user) | ChatOllama(JSON output) | JsonOutputParser.
+    With `schema`, Ollama's structured outputs constrain the reply to that JSON schema (required
+    fields are always produced); without it, plain JSON mode ("any valid JSON").
+    """
     template = ChatPromptTemplate.from_messages([("system", system), ("human", user)])
     temp = config.TEMPERATURE if temperature is None else temperature
-    llm = ChatOllama(model=model, base_url=host, temperature=temp, format="json", num_ctx=config.NUM_CTX,
+    llm = ChatOllama(model=model, base_url=host, temperature=temp, format=schema or "json", num_ctx=config.NUM_CTX,
                      client_kwargs={"timeout": config.LLM_TIMEOUT_SEC})
     return template | llm | JsonOutputParser()
 
@@ -70,10 +74,11 @@ class Chains:
         """Create the JD-parsing, CV-parsing (LLM #1) and judging (LLM #2) chains."""
         self.jd_chain = _json_chain(extract_model, host, prompts.JD_SYSTEM, prompts.JD_USER)
         self.cv_chain = _json_chain(extract_model, host, prompts.CV_SYSTEM, prompts.CV_USER)
-        self.judge_chain = _json_chain(judge_model, host, prompts.JUDGE_SYSTEM, prompts.JUDGE_USER)
+        self.judge_chain = _json_chain(judge_model, host, prompts.JUDGE_SYSTEM, prompts.JUDGE_USER,
+                                       schema=prompts.JUDGE_SCHEMA)
         # Retry chain: at temperature 0 a retry would repeat the same reply, so allow a little variation
         self.judge_retry_chain = _json_chain(judge_model, host, prompts.JUDGE_SYSTEM, prompts.JUDGE_USER,
-                                             temperature=config.RETRY_TEMPERATURE)
+                                             temperature=config.RETRY_TEMPERATURE, schema=prompts.JUDGE_SCHEMA)
 
     @staticmethod
     def _safe_invoke(chain, inputs, fallback):

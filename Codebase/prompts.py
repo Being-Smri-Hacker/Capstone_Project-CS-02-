@@ -69,6 +69,27 @@ Resume:
 # ---------------------------------------------------------------------------
 # LLM #2 - judge
 # ---------------------------------------------------------------------------
+# JSON schema for the judge's reply. Passed to Ollama as `format`, so generation is constrained to
+# exactly this shape: every "required" field must be produced (plain JSON mode allows an empty {}).
+JUDGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "requirement_scores": {
+            "type": "array",
+            "items": {"type": "object",
+                      "properties": {"requirement": {"type": "string"},
+                                     "score": {"type": "number"},
+                                     "evidence": {"type": "string"}},
+                      "required": ["requirement", "score", "evidence"]},
+        },
+        "overall_fit": {"type": "number"},
+        "strengths": {"type": "array", "items": {"type": "string"}},
+        "gaps": {"type": "array", "items": {"type": "string"}},
+        "explanation": {"type": "string"},
+    },
+    "required": ["requirement_scores", "overall_fit", "strengths", "gaps", "explanation"],
+}
+
 JUDGE_SYSTEM = ("You are a senior technical recruiter on a hiring panel. You assess ONE anonymised candidate "
                 "against ONE job, strictly and consistently, using only evidence written in the resume. "
                 "You never guess, never reward what is not shown, and ignore personal attributes, company "
@@ -87,7 +108,7 @@ CANDIDATE RESUME (anonymised full text - the source of truth for evidence):
 {cv_text}
 >>>
 
-HOW TO ASSESS - follow these steps in order:
+HOW TO ASSESS - work through these steps silently, then write only the JSON:
 1. For EACH must-have skill, then the minimum-experience requirement, find the strongest evidence in
    the RESUME TEXT and give a score using this rubric:
      0-2  no evidence at all
