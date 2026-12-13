@@ -51,6 +51,14 @@ DEFAULT_WEIGHTS = {
     "llm_judge": 0.25,    # LLM #2 overall fit score (0-10 scaled to 0-1)
 }
 
+# A requirement the text matcher cannot find still counts as met when the LLM judge scored it at least
+# this high (with a quoted piece of evidence): the judge reads the CV in context, so it recognises
+# skills written in other words ("built Spark pipelines on EMR" -> "distributed data processing").
+JUDGE_MATCH_MIN = 7
+# The judge component blends the overall fit with the mean of the judge's per-requirement scores:
+# overall_fit alone clusters at 7-8, the blend separates candidates more finely.
+JUDGE_BLEND = True
+
 # A candidate missing more than this fraction of must-have skills is flagged "does not meet".
 MUST_HAVE_FLAG_RATIO = 0.5
 

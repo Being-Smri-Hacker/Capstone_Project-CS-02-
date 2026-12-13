@@ -8,7 +8,9 @@ Algorithm (hybrid scoring):
                         "K8s"/"Kubernetes" or "Postgres"/"PostgreSQL" still count.
   2. Experience fit   - candidate years / required years, capped at 1.
   3. Semantic fit     - cosine similarity between the whole JD and the whole CV embeddings.
-  4. LLM judge        - LLM #2's overall_fit (0-10) scaled to 0-1.
+     (c) the LLM judge's evidence: a requirement the text matcher misses counts as met when the
+         judge scored it >= JUDGE_MATCH_MIN with a quoted piece of evidence.
+  4. LLM judge        - mean of LLM #2's overall_fit and its average per-requirement score, scaled to 0-1.
   5. Final score      - weighted sum of the components (weights in config.DEFAULT_WEIGHTS),
                         re-normalised over the components that are available.
 Deterministic parts (1-3) keep the ranking stable and explainable; the LLM judge adds the
@@ -263,6 +265,63 @@ def match_skills(required, cv_skills, cv_text, embedder):
     return results
 
 
+def _judge_lookup(judge):
+    """{normalised requirement text: (score, evidence)} from the judge's per-requirement scores."""
+    out = {}
+    for item in (judge or {}).get("requirement_scores") or []:
+        if isinstance(item, dict) and item.get("requirement"):
+            out[_norm(item["requirement"])] = (_to_number(item.get("score")), str(item.get("evidence") or ""))
+    return out
+
+
+def _judge_score_for(req, lookup):
+    """Find the judge's (score, evidence) for one requirement: exact text, containment, or word overlap."""
+    key = _norm(req)
+    if key in lookup:
+        return lookup[key]
+    words = set(re.findall(r"[a-z0-9+#]+", key))
+    best, best_overlap = None, 0.0
+    for k, v in lookup.items():
+        if key in k or k in key:
+            return v
+        kw = set(re.findall(r"[a-z0-9+#]+", k))
+        overlap = len(words & kw) / len(words | kw) if words | kw else 0.0
+        if overlap > best_overlap:
+            best, best_overlap = v, overlap
+    return best if best_overlap >= 0.6 else None
+
+
+def apply_judge_evidence(matches, judge):
+    """
+    Second chance for requirements the text matcher missed: mark them met when the judge scored them
+    >= config.JUDGE_MATCH_MIN and quoted real evidence (not "no evidence"). Updates `matches` in place.
+    """
+    lookup = _judge_lookup(judge)
+    if not lookup:
+        return matches
+    for m in matches:
+        if m["matched"]:
+            continue
+        found = _judge_score_for(m["skill"], lookup)
+        if found and found[0] is not None and found[0] >= config.JUDGE_MATCH_MIN \
+                and found[1] and "no evidence" not in found[1].lower():
+            m.update({"matched": True, "how": "judge", "evidence": found[1][:120], "similarity": found[0]})
+    return matches
+
+
+def judge_component(judge):
+    """
+    LLM judge component in 0..1. With config.JUDGE_BLEND: mean of overall_fit and the average
+    per-requirement score (finer-grained than overall_fit alone); otherwise overall_fit / 10.
+    """
+    fit = _to_number((judge or {}).get("overall_fit"))
+    if fit is None:
+        return None
+    scores = [v[0] for v in _judge_lookup(judge).values() if v[0] is not None]
+    value = (fit + sum(scores) / len(scores)) / 2 if (config.JUDGE_BLEND and scores) else fit
+    return max(0.0, min(1.0, value / 10))
+
+
 def experience_score(years, min_years):
     """1.0 if no minimum is asked; 0.5 if the CV's years are unknown; else years/min_years capped at 1."""
     if not min_years:
@@ -301,15 +360,16 @@ def score_candidate(cand, requirements, embedder, weights):
                         cand["cv_text"], embedder)
     nice = match_skills(requirements.get("nice_to_have_skills"), cand["profile"].get("skills"),
                         cand["cv_text"], embedder)
+    apply_judge_evidence(must, cand["judge"])        # judge-confirmed requirements count as met
+    apply_judge_evidence(nice, cand["judge"])
     years = _to_number(cand["profile"].get("total_years_experience"))
-    judge_fit = _to_number(cand["judge"].get("overall_fit"))
 
     comp = {
         "must_have": sum(m["matched"] for m in must) / len(must) if must else None,
         "nice_to_have": sum(m["matched"] for m in nice) / len(nice) if nice else None,
         "experience": experience_score(years, _to_number(requirements.get("min_years_experience"))),
         "semantic": cand["semantic"],
-        "llm_judge": max(0.0, min(1.0, judge_fit / 10)) if judge_fit is not None else None,
+        "llm_judge": judge_component(cand["judge"]),
     }
     # Weighted average over available components (a missing component's weight is redistributed)
     used = {k: w for k, w in weights.items() if comp.get(k) is not None and w > 0}

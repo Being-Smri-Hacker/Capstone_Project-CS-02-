@@ -38,6 +38,7 @@ def explain(c):
              "Must-have skills:"]
     for m in c["must_matches"]:
         how = {"exact": "found", "semantic": f"matched via '{m['evidence']}' (sim {m['similarity']})",
+               "judge": f"confirmed by judge {m['similarity']}/10: '{m['evidence']}'",
                "none": f"missing (closest sim {m['similarity']})"}[m["how"]]
         lines.append(f"  [{'x' if m['matched'] else ' '}] {m['skill']}: {how}")
     if c["nice_matches"]:
