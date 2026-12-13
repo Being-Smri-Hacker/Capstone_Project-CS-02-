@@ -37,8 +37,8 @@ Rules for the skill lists:
 - Two skills joined by "and" are two separate items.
 - Alternatives joined by "or" stay together as ONE item, written with "or" between them.
 - Years of experience go ONLY in min_years_experience, never in a skill list.
-- For non-technical roles, list the concrete competencies asked for (e.g. a named method, tool or
-  responsibility area), not generic words such as a degree subject or "IT".
+- Include the field or domain the role requires (for example a technical area, industry or
+  discipline named in the job description), as well as concrete competencies and tools.
 
 Job description:
 <<<
@@ -112,7 +112,7 @@ CANDIDATE RESUME (anonymised full text - the source of truth for evidence):
 >>>
 
 HOW TO ASSESS - work through these steps silently, then write only the JSON:
-1. For EACH must-have skill, then the minimum-experience requirement, find the strongest evidence in
+1. For EACH must-have skill, then the minimum-experience and the education requirements, find the strongest evidence in
    the RESUME TEXT and give a score using this rubric:
      0-2  no evidence at all
      3-4  weak or indirect: only listed in a skills section, mentioned in passing, "basic exposure",
@@ -123,6 +123,8 @@ HOW TO ASSESS - work through these steps silently, then write only the JSON:
      9-10 strong: central to recent roles over several years, with ownership, scale or measurable results
    Rules:
    - "X or Y" requirements are fully met by either X or Y.
+   - Judge every skill in the context of THIS job's field: evidence from unrelated work (e.g. a general
+     skill used in a different profession) scores at most 5.
    - A skill only in a "Skills:" list, with no work evidence, scores at most 4.
    - For experience: compare total professional years with the minimum; below the minimum scores at
      most 5, far below at most 3.
