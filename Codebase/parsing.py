@@ -43,6 +43,13 @@ def list_cvs(folder):
     return files
 
 
+# Words that show a line is a heading or sentence, not a person's name
+_NOT_NAME_WORDS = {"and", "of", "the", "for", "with", "within", "in", "on", "to", "at", "by", "skills",
+                   "summary", "profile", "experience", "objective", "resume", "curriculum", "vitae", "cv",
+                   "education", "contact", "professional", "career", "work", "history", "qualifications",
+                   "highlights", "accomplishments", "knowledge", "quality", "results", "systems", "dashboards"}
+
+
 def guess_name(text, fallback):
     """
     Heuristic candidate name for the report: the first short line made only of letters and spaces
@@ -52,7 +59,10 @@ def guess_name(text, fallback):
         line = line.strip().lstrip("#*>- ").rstrip("*").strip()   # drop Markdown marks: "# Lata Menon", "**Name**"
         if line.lower().startswith("name"):
             line = re.sub(r"(?i)^name\s*[:\-]\s*", "", line)
-        if 2 <= len(line.split()) <= 4 and re.fullmatch(r"[A-Za-z .'-]+", line):
+        words = line.split()
+        if (2 <= len(words) <= 4 and re.fullmatch(r"[A-Za-z .'-]+", line)
+                and all(w[0].isupper() for w in words)                 # "Arjun Mehta" / "ARJUN MEHTA"
+                and not {w.lower().strip(".") for w in words} & _NOT_NAME_WORDS):
             return line.title()
     return fallback
 

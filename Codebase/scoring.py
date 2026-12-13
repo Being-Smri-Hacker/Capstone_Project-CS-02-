@@ -155,10 +155,12 @@ def ground_requirements(items, jd_text):
     Small models sometimes copy prompt examples into the output; this removes them.
     """
     text = _norm(jd_text)
-    stop = {"and", "or", "the", "with", "for", "experience", "skills", "knowledge", "strong", "good"}
+    stop = {"a", "an", "and", "or", "the", "of", "in", "on", "with", "for", "to", "experience", "skills",
+            "knowledge", "strong", "good"}
     kept = []
     for item in items or []:
-        words = [w for w in re.findall(r"[a-z0-9+#./-]+", str(item).lower()) if w not in stop]
+        words = [w for w in re.findall(r"[a-z0-9+#./-]+", str(item).lower())
+                 if w not in stop and (len(w) > 1 or w in {"c", "r"})]
         found = sum(bool(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", text)) for w in words)
         if words and found >= len(words) / 2:          # at least half of the skill's words are in the JD
             kept.append(item)
