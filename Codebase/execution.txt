@@ -16,7 +16,7 @@ python main.py --cvs CV_FOLDER --jd JOB_DESCRIPTION_FILE
                [--output-dir DIR] [--top N] [--must-have "skill1,skill2"] [--min-years N]
                [--interactive] [--evaluate LABELS_CSV]
                [--extract-model NAME] [--judge-model NAME] [--embed-model NAME|none]
-               [--no-judge] [--ollama-host URL]
+               [--no-judge] [--no-cache] [--ollama-host URL]
 
 # a) Rank all CVs in a folder against a job description (PDF, DOCX or TXT files)
 python main.py --cvs ./cvs --jd ./job_description.txt
@@ -39,6 +39,9 @@ Outputs (in --output-dir, default current folder):
   ranking_report.md   requirements, ranking table and per-candidate explanations
   ranking_dashboard.html  open in any browser: sortable/filterable ranking with score bars and
                       expandable evidence per candidate (refreshed by /export)
+  candidates.json     full per-candidate data (components, extracted profile, judge output)
+  llm_cache.json      saved LLM results: re-running on the same files needs no LLM calls
+                      (use --no-cache to ignore it)
   evaluation.csv      NDCG@k / Precision@k / Spearman per method (only with --evaluate)
 
 No API key is needed - all models run locally through Ollama.
